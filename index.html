@@ -263,7 +263,8 @@ async function loadMh(){const cur=mondayOf(kstDate()),list=[addDays(cur,-7),cur,
         const imgs=s&&s.images?s.images.map(x=>x[0]).concat(s.story?[s.story]:[]):[];
         rows.push({time:sl.time,html:h,imgs})}
       rows.sort((a,b)=>a.time<b.time?-1:1);
-      if(!rows.length)day.insertAdjacentHTML('beforeend','<div class="sub">올라가는 카드 없음</div>');
+      const first=(cc.manual||[]).map(m=>m.date).sort()[0]||cc.start;
+      if(!rows.length)day.insertAdjacentHTML('beforeend',`<div class="sub">${first&&ds<first?'매화 계정 시작 전이에요':'올라가는 카드 없음'}</div>`);
       rows.forEach(r=>{const el=document.createElement('div');el.className='mhrow'+(r.plan?' plan':'');el.innerHTML=r.html;
         if(r.imgs&&r.imgs.length)el.insertBefore(strip(r.imgs,r.remote),el.querySelector('.copybox'));
         const cb=el.querySelector('[data-copy]');if(cb)cb.onclick=()=>copy(el.querySelector('textarea').value,cb);day.appendChild(el)});
