@@ -49,11 +49,14 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
 .weeks{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}.weeks button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:inherit;cursor:pointer}
 .weeks button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .copybox{margin-top:8px}.copybox textarea{min-height:70px}
+.strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.strip img{height:150px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#eee;cursor:pointer;flex:none}
+.strip img.st{aspect-ratio:9/16}.mhrow{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fcfbf9}
+.mhrow .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.mhrow.plan{background:#fff;border-style:dashed}
 </style>
 </head>
 <body>
 <header><div class="top"><div class="logo">쇼츠 <span>자동 관리</span></div>
-<nav><button data-tab="today" class="on">오늘</button><button data-tab="pick">이미지 고르기</button><button data-tab="set">설정</button></nav></div></header>
+<nav><button data-tab="today" class="on">오늘</button><button data-tab="mh">매화 카드</button><button data-tab="pick">이미지 고르기</button><button data-tab="set">설정</button></nav></div></header>
 <main>
 <div id="bal" class="card sub hide" style="padding:10px 14px"></div>
 <div id="cost" class="card sub hide" style="padding:10px 14px"></div>
@@ -62,6 +65,14 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
   <div class="row" style="justify-content:space-between;margin-bottom:8px"><b id="todayTitle">오늘</b>
     <div class="row"><input type="date" id="dayPick" style="width:auto;padding:6px 8px"><button class="btn ghost small" id="reload">새로고침</button></div></div>
   <div id="slots"></div>
+</section>
+
+<section id="tab-mh" class="hide">
+  <div class="card"><h2>🌸 매화할매 카드뉴스</h2>
+    <div class="sub">매일 <b>오전 10시 출생연도 목록</b> · <b>오후 6시 TOP3</b>가 인스타·페이스북·틱톡 피드에 올라가고, 5분 뒤 인스타·페이스북 스토리가 올라가요. 카드 내용은 그날 새벽 5시 반쯤 만들어지고 이미지는 아침 6~7시쯤 여기에 보여요. 이미지를 누르면 크게 보여요.</div>
+    <div class="weeks" id="mhWeeks" style="margin-top:10px"></div><div id="mhMsg"></div>
+  </div>
+  <div id="mhDays"></div>
 </section>
 
 <section id="tab-pick" class="hide">
@@ -86,6 +97,10 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
   <div class="card"><h2>Kling 유닛 가격</h2>
     <div class="sub">충전할 때 낸 금액 ÷ 받은 유닛 수를 넣어 주세요 (예: 1,000유닛을 140,000원에 샀다면 140). '오늘' 탭의 사용 금액 계산에 써요.</div>
     <p></p><input id="unitWon" type="number" min="0" step="0.1" placeholder="1유닛당 원" style="max-width:160px"> <button class="btn" id="saveWon">저장</button> <span id="wonMsg" class="sub"></span>
+  </div>
+  <div class="card"><h2>매화 카드 자동 업로드</h2>
+    <div class="sub">멈추면 매화할매 카드만 안 올라가요. 할매·운해현 영상은 그대로예요.</div>
+    <p></p><button class="btn ghost" id="mhPause">…</button> <span id="mhPauseMsg" class="sub"></span>
   </div>
   <div class="card"><h2>올리는 시간</h2><div id="slotInfo" class="sub"></div></div>
 </section>
@@ -117,7 +132,7 @@ const NAMES={'palja-1':'할매 ①','palja-2':'할매 ②','unhae-1':'운해현'
 let CFG=null,CFGSHA=null;
 
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('main section').forEach(s=>s.classList.toggle('hide',s.id!=='tab-'+b.dataset.tab));
-  if(b.dataset.tab==='pick')loadPick();if(b.dataset.tab==='today')loadToday();if(b.dataset.tab==='set')renderSet()});
+  if(b.dataset.tab==='pick')loadPick();if(b.dataset.tab==='mh')loadMh();if(b.dataset.tab==='today')loadToday();if(b.dataset.tab==='set')renderSet()});
 $('#zoom').onclick=e=>{if(e.target.tagName!=='VIDEO'){$('#zoom').classList.add('hide');$('#zoom').innerHTML=''}};
 function zoomImg(u){$('#zoom').innerHTML=`<img src="${u}">`;$('#zoom').classList.remove('hide')}
 function zoomVid(u){$('#zoom').innerHTML=`<video src="${u}" controls autoplay playsinline></video>`;$('#zoom').classList.remove('hide')}
@@ -211,6 +226,51 @@ async function loadToday(){const ds=$('#dayPick').value||kstDate(),box=$('#slots
     if(!slots.length)box.innerHTML='<div class="card sub">설정을 불러오지 못했어요.</div>';
   }catch(e){box.innerHTML=`<div class="card notice badn">불러오지 못했어요: ${esc(e.message)}<br>설정 탭에서 토큰을 확인해 주세요.</div>`}}
 
+
+/* ── 매화 카드 ── */
+let MHWEEK=mondayOf(kstDate());
+const MHSLOT={'maehwa-1':'오전 10시 · 출생연도 목록','maehwa-2':'오후 6시 · TOP3'};
+function mhPill(s,ds,cc){if(!s)return '';if(s.error)return '<span class="pill bad">문제 있음</span>';
+  if(s.step==='done')return '<span class="pill ok">피드·스토리 예약됨</span>';
+  if(s.step==='rendered')return ds<(cc.start||'')?'<span class="pill">리허설 · 안 올라감</span>':'<span class="pill wait">이미지 완성 · 업로드 준비</span>';return `<span class="pill">${esc(s.step||'')}</span>`}
+function strip(paths,remote){const d=document.createElement('div');d.className='strip';
+  paths.forEach((p,i)=>{const im=document.createElement('img');im.alt='';if(/story/.test(p))im.className='st';
+    if(remote){im.src=p;im.onclick=()=>zoomImg(p)}else rawUrl(p).then(u=>{if(u){im.src=u;im.onclick=()=>zoomImg(u)}});d.appendChild(im)});return d}
+async function loadMh(){const cur=mondayOf(kstDate()),list=[addDays(cur,-7),cur,addDays(cur,7)];
+  $('#mhWeeks').innerHTML=list.map((m,i)=>`<button data-m="${m}" class="${m===MHWEEK?'on':''}">${['지난 주','이번 주','다음 주'][i]} (${fmtDay(m)}~)</button>`).join('');
+  $$('#mhWeeks button').forEach(b=>b.onclick=()=>{MHWEEK=b.dataset.m;loadMh()});
+  const box=$('#mhDays');box.innerHTML='<div class="sub">불러오는 중…</div>';
+  try{[CFG,CFGSHA]=await readJson('auto/config.json');const cc=(CFG.cards||{}).maehwa;if(!cc){box.innerHTML='<div class="card sub">매화 카드 설정이 없어요.</div>';return}
+    $('#mhMsg').innerHTML=cc.paused?'<div class="notice badn">매화 카드 자동 업로드가 멈춰 있어요 (설정 탭에서 켤 수 있어요).</div>':
+      (cc.start&&kstDate()<cc.start?`<div class="notice">실제 업로드는 <b>${fmtDay(cc.start)}</b>부터예요. 그 전에는 이미지만 만들어 보는 리허설이에요.</div>`:'');
+    const today=kstDate(),out=document.createDocumentFragment();
+    for(let i=0;i<7;i++){const ds=addDays(MHWEEK,i),ymd=ds.replace(/-/g,'');
+      const day=document.createElement('div');day.className='card day';day.innerHTML=`<b>${fmtDay(ds)}${ds===today?' · 오늘':''}</b>`;
+      let st=null,daily=null;if(ds<=addDays(today,1)){try{[st]=await readJson(`auto/state/cards-${ds}.json`)}catch(e){}try{[daily]=await readJson(`daily/${ds}.json`)}catch(e){}}
+      const rows=[];
+      (cc.manual||[]).filter(m=>m.date===ds).forEach(m=>rows.push({time:m.time,html:`<div class="hd"><b>${esc(m.time)}</b><span class="pill">손으로 예약</span><span>${esc(m.title)}</span></div>`,imgs:m.images,remote:true}));
+      for(const sl of cc.slots){const key=sl.key,s=((st&&st.slots)||{})[key];
+        const set=daily?(daily.sets||[]).find(x=>x.id===`maehwa-${ymd}-${sl.set}`):null;
+        if((cc.manual||[]).some(m=>m.date===ds&&m.time===sl.time))continue;
+        if((cc.skip||[]).includes(`${ds} ${key}`)){rows.push({time:sl.time,html:`<div class="hd"><b>${esc(sl.time)}</b><span class="pill">건너뜀</span><span class="sub">손으로 예약한 글이 있는 날</span></div>`});continue}
+        if(ds<(cc.start||'')&&!s&&!set)continue;
+        let h=`<div class="hd"><b>${esc(MHSLOT[key]||key)}</b>${mhPill(s,ds,cc)}<span>${esc((set&&set.topic)||(s&&s.topic)||'')}</span></div>`;
+        if(s&&s.error)h+=`<div class="notice badn">${esc(s.error)}</div>`;
+        if(set&&set.caption)h+=`<div class="copybox"><div class="row" style="justify-content:space-between"><span class="sub">캡션</span><button class="btn ghost small" data-copy>복사</button></div><textarea readonly>${esc(set.caption.ig||'')}</textarea></div>`;
+        if(!s&&!set){const note=(cc.notes||{})[`${ds} ${key}`];
+          h=`<div class="hd"><b>${esc(MHSLOT[key]||key)}</b><span class="pill">예정</span><span class="sub">${esc(note||(ds>today?'그날 새벽에 내용이 만들어져요':'아직 안 만들어졌어요'))}</span></div>`;
+          rows.push({time:sl.time,html:h,plan:true});continue}
+        const imgs=s&&s.images?s.images.map(x=>x[0]).concat(s.story?[s.story]:[]):[];
+        rows.push({time:sl.time,html:h,imgs})}
+      rows.sort((a,b)=>a.time<b.time?-1:1);
+      if(!rows.length)day.insertAdjacentHTML('beforeend','<div class="sub">올라가는 카드 없음</div>');
+      rows.forEach(r=>{const el=document.createElement('div');el.className='mhrow'+(r.plan?' plan':'');el.innerHTML=r.html;
+        if(r.imgs&&r.imgs.length)el.insertBefore(strip(r.imgs,r.remote),el.querySelector('.copybox'));
+        const cb=el.querySelector('[data-copy]');if(cb)cb.onclick=()=>copy(el.querySelector('textarea').value,cb);day.appendChild(el)});
+      out.appendChild(day)}
+    box.replaceChildren(out)
+  }catch(e){box.innerHTML=`<div class="card notice badn">불러오지 못했어요: ${esc(e.message)}</div>`}}
+
 /* ── 이미지 고르기 ── */
 /* 이미지 한 장씩 마우스로 끌어서 같은 캐릭터의 다른 자리에 놓으면 두 이미지가 자리를 바꾼다.
    화면은 다시 그리지 않고 그 자리에서 바로 바뀌며(맨 위로 안 올라감), 저장은 뒤에서 순서대로 한다.
@@ -282,7 +342,10 @@ $('#tok').value=TOK;$('#copyTok').onclick=async()=>{const v=$('#tok').value.trim
 async function renderSet(){try{[CFG,CFGSHA]=await readJson('auto/config.json');}catch(e){}if(!CFG)return;
   $('#unitWon').value=CFG.kling_won_per_unit||'';
   $('#pauseBtn').textContent=CFG.paused?'▶ 다시 켜기':'⏸ 자동 업로드 멈추기';
-  $('#slotInfo').innerHTML=CFG.slots.map(s=>`${esc(NAMES[s.key]||s.key)} · <b>${esc(s.time)}</b>`).join('<br>')+'<br><br>시간을 바꾸려면 Claude에게 말해 주세요.'}
+  $('#slotInfo').innerHTML=CFG.slots.map(s=>`${esc(NAMES[s.key]||s.key)} · <b>${esc(s.time)}</b>`).join('<br>')+((CFG.cards&&CFG.cards.maehwa)?'<br>'+CFG.cards.maehwa.slots.map(s=>`매화 ${esc(MHSLOT[s.key]||s.key)} · <b>${esc(s.time)}</b>`).join('<br>'):'')+'<br><br>시간을 바꾸려면 Claude에게 말해 주세요.';
+  const mc=CFG.cards&&CFG.cards.maehwa;$('#mhPause').textContent=mc&&mc.paused?'▶ 매화 카드 다시 켜기':'⏸ 매화 카드 멈추기'}
+$('#mhPause').onclick=async()=>{try{const [c,s]=await readJson('auto/config.json');const m=c.cards&&c.cards.maehwa;if(!m)return;m.paused=!m.paused;
+  await writeJson('auto/config.json',c,s,m.paused?'pause maehwa cards':'resume maehwa cards');CFG=c;$('#mhPauseMsg').textContent=m.paused?'멈췄어요.':'다시 켰어요.';renderSet()}catch(e){alert(e.message)}};
 $('#saveWon').onclick=async()=>{try{const [c,sh]=await readJson('auto/config.json');const v=Number($('#unitWon').value);c.kling_won_per_unit=v>0?v:null;await writeJson('auto/config.json',c,sh,'kling unit price');CFG=c;$('#wonMsg').textContent='저장했어요.'}catch(e){alert(e.message)}};
 $('#pauseBtn').onclick=async()=>{try{const [c,s]=await readJson('auto/config.json');c.paused=!c.paused;await writeJson('auto/config.json',c,s,c.paused?'pause auto':'resume auto');CFG=c;$('#pauseMsg').textContent=c.paused?'멈췄어요.':'다시 켰어요.';renderSet()}catch(e){alert(e.message)}};
 async function loadBal(){try{const [b]=await readJson('status/balance.json');if(!b)return;BAL=b;const u=Math.floor(b.remaining),el=$('#bal');el.classList.remove('hide');
