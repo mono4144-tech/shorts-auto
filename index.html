@@ -52,6 +52,9 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
 .strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.strip img{height:150px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#eee;cursor:pointer;flex:none}
 .strip img.st{aspect-ratio:9/16}.mhrow{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fcfbf9}
 .mhrow .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.mhrow.plan{background:#fff;border-style:dashed}
+.usage table{width:100%;border-collapse:collapse;font-size:14px}.usage th,.usage td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}.usage th:first-child,.usage td:first-child{text-align:left}.usage th{color:var(--sub);font-weight:600;font-size:12px}.usage tfoot td{font-weight:800;border-bottom:0}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 12px}.kpi div{background:#fcfbf9;border:1px solid var(--line);border-radius:12px;padding:10px}.kpi b{display:block;font-size:20px}
+@media(max-width:420px){.kpi b{font-size:17px}}
 </style>
 </head>
 <body>
@@ -60,6 +63,7 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
 <main>
 <div id="bal" class="card sub hide" style="padding:10px 14px"></div>
 <div id="cost" class="card sub hide" style="padding:10px 14px"></div>
+<div id="usage" class="card usage hide"></div>
 
 <section id="tab-today">
   <div class="row" style="justify-content:space-between;margin-bottom:8px"><b id="todayTitle">오늘</b>
@@ -139,7 +143,7 @@ function zoomVid(u){$('#zoom').innerHTML=`<video src="${u}" controls autoplay pl
 async function copy(t,b){try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent='복사됨';setTimeout(()=>b.textContent=o,1200)}catch(e){alert('복사가 막혀 있어요. 칸을 길게 눌러 복사해 주세요.')}}
 
 /* ── 오늘 ── */
-$('#dayPick').value=kstDate();$('#dayPick').onchange=loadToday;$('#reload').onclick=()=>{loadToday();loadBal()};
+$('#dayPick').value=kstDate();$('#dayPick').onchange=loadToday;$('#reload').onclick=()=>{loadToday();loadBal();loadUsage()};
 function stepPill(st){if(st.error&&st.step!=='done')return `<span class="pill bad">문제 있음</span>`;
   return {undefined:'<span class="pill">기다리는 중</span>',making:'<span class="pill wait">영상 만드는 중…</span>',video:'<span class="pill wait">썸네일 만드는 중</span>',thumb:'<span class="pill wait">업로드 준비</span>',
     posted:'<span class="pill ok">인스타·틱톡 예약됨</span>',done:'<span class="pill ok">인스타·틱톡 예약됨</span>',failed_video:'<span class="pill bad">영상 실패</span>',
@@ -347,11 +351,25 @@ async function renderSet(){try{[CFG,CFGSHA]=await readJson('auto/config.json');}
   const mc=CFG.cards&&CFG.cards.maehwa;$('#mhPause').textContent=mc&&mc.paused?'▶ 매화 카드 다시 켜기':'⏸ 매화 카드 멈추기'}
 $('#mhPause').onclick=async()=>{try{const [c,s]=await readJson('auto/config.json');const m=c.cards&&c.cards.maehwa;if(!m)return;m.paused=!m.paused;
   await writeJson('auto/config.json',c,s,m.paused?'pause maehwa cards':'resume maehwa cards');CFG=c;$('#mhPauseMsg').textContent=m.paused?'멈췄어요.':'다시 켰어요.';renderSet()}catch(e){alert(e.message)}};
-$('#saveWon').onclick=async()=>{try{const [c,sh]=await readJson('auto/config.json');const v=Number($('#unitWon').value);c.kling_won_per_unit=v>0?v:null;await writeJson('auto/config.json',c,sh,'kling unit price');CFG=c;$('#wonMsg').textContent='저장했어요.'}catch(e){alert(e.message)}};
+$('#saveWon').onclick=async()=>{try{const [c,sh]=await readJson('auto/config.json');const v=Number($('#unitWon').value);c.kling_won_per_unit=v>0?v:null;await writeJson('auto/config.json',c,sh,'kling unit price');CFG=c;$('#wonMsg').textContent='저장했어요.';loadUsage()}catch(e){alert(e.message)}};
 $('#pauseBtn').onclick=async()=>{try{const [c,s]=await readJson('auto/config.json');c.paused=!c.paused;await writeJson('auto/config.json',c,s,c.paused?'pause auto':'resume auto');CFG=c;$('#pauseMsg').textContent=c.paused?'멈췄어요.':'다시 켰어요.';renderSet()}catch(e){alert(e.message)}};
+/* ── Kling 사용 내역 (최근 14일, 실제 기록 유닛) ── */
+async function loadUsage(){const el=$('#usage');try{if(!CFG)[CFG,CFGSHA]=await readJson('auto/config.json');
+  const today=kstDate(),days=[...Array(14)].map((_,i)=>addDays(today,-i));
+  const sts=await Promise.all(days.map(d=>readJson(`auto/state/${d}.json`).then(r=>r[0]).catch(()=>null)));
+  const rows=[];days.forEach((d,i)=>{const sl=(sts[i]&&sts[i].slots)||{};let u=0,n=0;for(const k in sl){const x=Number(sl[k].units||0);if(x>0){u+=x;n++}}if(u>0)rows.push({d,n,u})});
+  if(!rows.length)return;const won=CFG&&CFG.kling_won_per_unit?Number(CFG.kling_won_per_unit):0;
+  const done=rows.filter(r=>r.d!==today).slice(0,7),base=done.length?done:rows,avg=base.reduce((a,r)=>a+r.u,0)/base.length;
+  const W=u=>won?Math.round(u*won).toLocaleString()+'원':'-',tu=rows.reduce((a,r)=>a+r.u,0),tn=rows.reduce((a,r)=>a+r.n,0);
+  el.classList.remove('hide');
+  el.innerHTML=`<h2>💳 Kling 사용 내역</h2><div class="sub">${won?`1유닛 = 약 ${Math.round(won)}원 (설정 탭 유닛 가격)`:'금액은 설정 탭에 유닛 가격을 넣으면 보여요'} · 실제 만든 영상 기록으로 계산</div>
+  <div class="kpi"><div><span class="sub">하루 평균 (최근 ${base.length}일)</span><b>${Math.round(avg)}유닛</b></div><div><span class="sub">하루 비용</span><b>${won?'약 '+(Math.round(avg*won/100)*100).toLocaleString()+'원':'-'}</b></div><div><span class="sub">한 달 예상 (30일)</span><b>${won?'약 '+Math.round(avg*won*30/10000)+'만원':'-'}</b></div></div>
+  <table><thead><tr><th>날짜</th><th>영상</th><th>유닛</th><th>비용</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${fmtDay(r.d)}${r.d===today?' · 오늘':''}</td><td>${r.n}개</td><td>${r.u.toFixed(1)}</td><td><b>${W(r.u)}</b></td></tr>`).join('')}</tbody>
+  <tfoot><tr><td>${rows.length}일 합계</td><td>${tn}개</td><td>${tu.toFixed(1)}</td><td>${W(tu)}</td></tr></tfoot></table>
+  <div class="sub" style="margin-top:8px">최근 14일까지 보여요. 하루 평균은 다 끝난 날 기준이에요.</div>`}catch(e){}}
 async function loadBal(){try{const [b]=await readJson('status/balance.json');if(!b)return;BAL=b;const u=Math.floor(b.remaining),el=$('#bal');el.classList.remove('hide');
   el.innerHTML=`Kling 남은 유닛 <b>${u.toLocaleString()}</b> · 40초 영상 약 ${Math.floor(u/33)}개${u<100?' <span style="color:var(--bad);font-weight:700">· 곧 떨어져요. 충전해 주세요</span>':''}`}catch(e){}}
-function init(){if(!TOK){$$('nav button')[2].click();$('#tokMsg').textContent='처음 한 번 토큰을 넣어 주세요.';return}loadBal().then(loadToday)}
+function init(){if(!TOK){$$('nav button')[2].click();$('#tokMsg').textContent='처음 한 번 토큰을 넣어 주세요.';return}loadBal().then(loadToday).then(loadUsage)}
 init();
 </script>
 </body></html>
