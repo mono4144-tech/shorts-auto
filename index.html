@@ -99,7 +99,7 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
     <p></p><button class="btn ghost" id="pauseBtn">…</button> <span id="pauseMsg" class="sub"></span>
   </div>
   <div class="card"><h2>Kling 유닛 가격</h2>
-    <div class="sub">충전할 때 낸 금액 ÷ 받은 유닛 수를 넣어 주세요 (예: 1,000유닛을 140,000원에 샀다면 140). '오늘' 탭의 사용 금액 계산에 써요.</div>
+    <div class="sub">충전할 때 낸 금액 ÷ 받은 유닛 수를 넣어 주세요 (예: 1,000유닛을 140,000원에 샀다면 140). '오늘' 탭의 사용 금액 계산에 써요. 결제 내역이 등록돼 있으면 결제 단가를 먼저 써요 (새로 결제하면 Claude에게 금액을 알려 주세요).</div>
     <p></p><input id="unitWon" type="number" min="0" step="0.1" placeholder="1유닛당 원" style="max-width:160px"> <button class="btn" id="saveWon">저장</button> <span id="wonMsg" class="sub"></span>
   </div>
   <div class="card"><h2>매화 카드 자동 업로드</h2>
@@ -151,7 +151,7 @@ function stepPill(st){if(st.error&&st.step!=='done')return `<span class="pill ba
 let BAL=null;
 function renderCost(ds,st){const el=$('#cost');if(!el)return;const sl=(st&&st.slots)||{};let units=0,n=0;
   for(const k in sl){const u=Number(sl[k].units||0);if(u>0){units+=u;n++}}
-  const won=CFG&&CFG.kling_won_per_unit?Number(CFG.kling_won_per_unit):0;
+  const won=wonFor(ds);
   const rem=BAL?Math.floor(BAL.remaining):null,perDay=((CFG&&CFG.slots)||[]).length*35;
   el.classList.remove('hide');
   el.innerHTML=`<b>${ds===kstDate()?'오늘':fmtDay(ds)} 사용</b> · 영상 ${n}개 · Kling <b>${units.toFixed(1)}</b>유닛`+
@@ -353,19 +353,24 @@ $('#mhPause').onclick=async()=>{try{const [c,s]=await readJson('auto/config.json
   await writeJson('auto/config.json',c,s,m.paused?'pause maehwa cards':'resume maehwa cards');CFG=c;$('#mhPauseMsg').textContent=m.paused?'멈췄어요.':'다시 켰어요.';renderSet()}catch(e){alert(e.message)}};
 $('#saveWon').onclick=async()=>{try{const [c,sh]=await readJson('auto/config.json');const v=Number($('#unitWon').value);c.kling_won_per_unit=v>0?v:null;await writeJson('auto/config.json',c,sh,'kling unit price');CFG=c;$('#wonMsg').textContent='저장했어요.';loadUsage()}catch(e){alert(e.message)}};
 $('#pauseBtn').onclick=async()=>{try{const [c,s]=await readJson('auto/config.json');c.paused=!c.paused;await writeJson('auto/config.json',c,s,c.paused?'pause auto':'resume auto');CFG=c;$('#pauseMsg').textContent=c.paused?'멈췄어요.':'다시 켰어요.';renderSet()}catch(e){alert(e.message)}};
+/* 결제 내역(config.kling_purchases)이 있으면 그 날짜 이후 사용분은 그 결제 단가로 계산 */
+function wonFor(ds){const ps=((CFG&&CFG.kling_purchases)||[]).filter(x=>x.won>0&&x.units>0).sort((a,b)=>a.date<b.date?-1:1);
+  if(ps.length){const q=ps.filter(x=>x.date<=ds).pop()||ps[0];return q.won/q.units}return CFG&&CFG.kling_won_per_unit?Number(CFG.kling_won_per_unit):0}
 /* ── Kling 사용 내역 (최근 14일, 실제 기록 유닛) ── */
 async function loadUsage(){const el=$('#usage');try{if(!CFG)[CFG,CFGSHA]=await readJson('auto/config.json');
   const today=kstDate(),days=[...Array(14)].map((_,i)=>addDays(today,-i));
   const sts=await Promise.all(days.map(d=>readJson(`auto/state/${d}.json`).then(r=>r[0]).catch(()=>null)));
   const rows=[];days.forEach((d,i)=>{const sl=(sts[i]&&sts[i].slots)||{};let u=0,n=0;for(const k in sl){const x=Number(sl[k].units||0);if(x>0){u+=x;n++}}if(u>0)rows.push({d,n,u})});
-  if(!rows.length)return;const won=CFG&&CFG.kling_won_per_unit?Number(CFG.kling_won_per_unit):0;
-  const done=rows.filter(r=>r.d!==today).slice(0,7),base=done.length?done:rows,avg=base.reduce((a,r)=>a+r.u,0)/base.length;
-  const W=u=>won?Math.round(u*won).toLocaleString()+'원':'-',tu=rows.reduce((a,r)=>a+r.u,0),tn=rows.reduce((a,r)=>a+r.n,0);
+  if(!rows.length)return;rows.forEach(r=>r.w=wonFor(r.d)*r.u);const won=wonFor(today);
+  const done=rows.filter(r=>r.d!==today).slice(0,7),base=done.length?done:rows,avg=base.reduce((a,r)=>a+r.u,0)/base.length,avgW=base.reduce((a,r)=>a+r.w,0)/base.length;
+  const W=w=>won?Math.round(w).toLocaleString()+'원':'-',tw=rows.reduce((a,r)=>a+r.w,0),tu=rows.reduce((a,r)=>a+r.u,0),tn=rows.reduce((a,r)=>a+r.n,0);
+  const ps=((CFG&&CFG.kling_purchases)||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
+  const buys=ps.length?`<div class="sub" style="margin-top:4px">결제 내역 · ${ps.map(x=>`${fmtDay(x.date)} <b>${Number(x.units).toLocaleString()}유닛 ${Number(x.won).toLocaleString()}원</b>`).join(' · ')} · 합계 <b>${ps.reduce((a,x)=>a+Number(x.won),0).toLocaleString()}원</b></div>`:'';
   el.classList.remove('hide');
-  el.innerHTML=`<h2>💳 Kling 사용 내역</h2><div class="sub">${won?`1유닛 = 약 ${Math.round(won)}원 (설정 탭 유닛 가격)`:'금액은 설정 탭에 유닛 가격을 넣으면 보여요'} · 실제 만든 영상 기록으로 계산</div>
-  <div class="kpi"><div><span class="sub">하루 평균 (최근 ${base.length}일)</span><b>${Math.round(avg)}유닛</b></div><div><span class="sub">하루 비용</span><b>${won?'약 '+(Math.round(avg*won/100)*100).toLocaleString()+'원':'-'}</b></div><div><span class="sub">한 달 예상 (30일)</span><b>${won?'약 '+Math.round(avg*won*30/10000)+'만원':'-'}</b></div></div>
-  <table><thead><tr><th>날짜</th><th>영상</th><th>유닛</th><th>비용</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${fmtDay(r.d)}${r.d===today?' · 오늘':''}</td><td>${r.n}개</td><td>${r.u.toFixed(1)}</td><td><b>${W(r.u)}</b></td></tr>`).join('')}</tbody>
-  <tfoot><tr><td>${rows.length}일 합계</td><td>${tn}개</td><td>${tu.toFixed(1)}</td><td>${W(tu)}</td></tr></tfoot></table>
+  el.innerHTML=`<h2>💳 Kling 사용 내역</h2><div class="sub">${won?`1유닛 = 약 ${Math.round(won)}원 (최근 결제 기준)`:'금액은 설정 탭에 유닛 가격을 넣으면 보여요'} · 실제 만든 영상 기록으로 계산</div>${buys}
+  <div class="kpi"><div><span class="sub">하루 평균 (최근 ${base.length}일)</span><b>${Math.round(avg)}유닛</b></div><div><span class="sub">하루 비용</span><b>${won?'약 '+(Math.round(avgW/100)*100).toLocaleString()+'원':'-'}</b></div><div><span class="sub">한 달 예상 (30일)</span><b>${won?'약 '+Math.round(avgW*30/10000)+'만원':'-'}</b></div></div>
+  <table><thead><tr><th>날짜</th><th>영상</th><th>유닛</th><th>비용</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${fmtDay(r.d)}${r.d===today?' · 오늘':''}</td><td>${r.n}개</td><td>${r.u.toFixed(1)}</td><td><b>${W(r.w)}</b></td></tr>`).join('')}</tbody>
+  <tfoot><tr><td>${rows.length}일 합계</td><td>${tn}개</td><td>${tu.toFixed(1)}</td><td>${W(tw)}</td></tr></tfoot></table>
   <div class="sub" style="margin-top:8px">최근 14일까지 보여요. 하루 평균은 다 끝난 날 기준이에요.</div>`}catch(e){}}
 async function loadBal(){try{const [b]=await readJson('status/balance.json');if(!b)return;BAL=b;const u=Math.floor(b.remaining),el=$('#bal');el.classList.remove('hide');
   el.innerHTML=`Kling 남은 유닛 <b>${u.toLocaleString()}</b> · 40초 영상 약 ${Math.floor(u/33)}개${u<100?' <span style="color:var(--bad);font-weight:700">· 곧 떨어져요. 충전해 주세요</span>':''}`}catch(e){}}
