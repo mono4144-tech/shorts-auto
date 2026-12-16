@@ -418,7 +418,14 @@ function thPerf(perf){const el=$('#thPerf');
    <p class="sub" style="margin:12px 0 4px">형식별 (72시간 중앙값, 전체 기간)</p>
    <table class="cmp"><thead><tr><th>형식</th><th>글 수</th>${MK.slice(0,3).map(x=>`<th>${x[1]}</th>`).join('')}</tr></thead><tbody>
    ${Object.entries(fm).filter(([,v])=>v.n).sort((a,b)=>(b[1].likes||0)-(a[1].likes||0)).map(([f,v])=>`<tr><td>${esc(f)}</td><td>${v.n}</td>${MK.slice(0,3).map(([k])=>`<td>${n0(v[k])}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="5" class="sub">72시간 지난 글이 아직 없어요</td></tr>'}</tbody></table>
-   <div class="sub" style="margin-top:8px">기록 파일: shorts-maker <b>auto/threads/perf.json</b> · 일요일 주간 보고에 써요.</div>`}
+   <div class="sub" style="margin-top:8px">기록 파일: shorts-maker <b>auto/threads/perf.json</b> · 일요일 주간 보고에 써요.</div>`;
+  const rep=(perf.reports||[]).slice(-6).reverse(),wkl=(perf.weekly||[]).slice(-2).reverse();
+  el.innerHTML+=`<p class="sub" style="margin:12px 0 4px">24시간 보고 (글마다)</p>
+   ${rep.map(r=>`<div class="met">${esc(r.text)}</div>`).join('')||'<div class="sub">24시간 지난 글이 아직 없어요</div>'}
+   <p class="sub" style="margin:12px 0 4px">주간 보고 (월~일)</p>
+   ${wkl.map(w=>{const s=w.slot||{},F=w.followers||{};return `<div class="met"><b>${fmtDay(w.week)}~${fmtDay(w.end)}</b> 글 ${w.posts}개 ·
+     ☀️낮 좋아요 ${n0((s.noon||{}).likes)}·댓글 ${n0((s.noon||{}).replies)} · 🌙밤 좋아요 ${n0((s.night||{}).likes)}·댓글 ${n0((s.night||{}).replies)} ·
+     팔로워 ${F.delta==null?'-':(F.delta>0?'+':'')+F.delta} · 프로필 링크 방문 ${w.link_visits==null?'아직 못 셈':n0(w.link_visits)}</div>`}).join('')||'<div class="sub">아직 없어요</div>'}`}
 async function loadTh(){const box=$('#thDays');box.innerHTML='<div class="sub">불러오는 중…</div>';
   try{[CFG,CFGSHA]=await readJson('auto/config.json');const tc=(CFG.threads||{}).palja;
     if(!tc){$('#thMsg').innerHTML='<div class="notice badn">Threads 설정이 없어요.</div>';box.innerHTML='';return}
