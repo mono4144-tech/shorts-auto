@@ -439,6 +439,7 @@ async function loadTh(){const box=$('#thDays');box.innerHTML='<div class="sub">�
         const chk=s&&s.checks?`<div class="chk">${s.checks.map(([n,ok,why])=>ok?`<span class="y">✓ ${esc(n)}</span>`:`<span class="n">✗ ${esc(why||n)}</span>`).join('')}</div>`:'';
         const row=document.createElement('div');row.className='mhrow'+(s?'':' plan');
         row.innerHTML=`<div class="hd">${thPill(s,ds,tc)}<b>${THSLOT[slot]} ${esc(title)}</b><span class="sub">· ${esc(fmt)} · ${text.length}자</span>${r&&r.url?`<a class="sub" href="${esc(r.url)}" target="_blank">Threads에서 보기 ↗</a>`:''}</div>${chk}
+          ${(()=>{const so=(s&&s.source)||(po&&po.source);return so?`<div class="sub">따라 한 글: <a href="${esc(so.url)}" target="_blank">@${esc(so.account||'')} ↗</a> · 좋아요 ${n0(so.likes)} · 댓글 ${n0(so.replies)}${so.why?` · ${esc(so.why)}`:''}</div>`:''})()}
           ${s&&s.fill?`<div class="sub">${esc(s.fill)}</div>`:''}${s&&s.error?`<div class="notice badn" style="margin-top:4px">${esc(s.error)}</div>`:''}
           <div class="txt">${esc(text)}</div>${thMet(r)}`;
         row.querySelector('.txt').onclick=e=>e.currentTarget.classList.toggle('open');day.appendChild(row)}
