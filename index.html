@@ -435,7 +435,7 @@ async function loadTh(){const box=$('#thDays');box.innerHTML='<div class="sub">�
       ((perf&&perf.alerts)||[]).map(a=>`<div class="notice badn">⚠ ${esc(a.text)} 자동으로 바꾸지는 않아요.</div>`).join('');
     thPerf(perf);const today=kstDate(),out=document.createDocumentFragment(),byKey={};
     ((perf&&perf.posts)||[]).forEach(r=>byKey[r.date+'|'+r.slot]=r);
-    const days=[];for(let k=-3;k<=3;k++)days.push(addDays(today,k));
+    const days=[];for(let k=-3;k<=7;k++)days.push(addDays(today,k));
     const got=await Promise.all(days.map(async ds=>{let pf=null,st=null;try{[pf]=await readJson(`auto/threads/posts/${ds}.json`)}catch(e){}
       try{[st]=await readJson(`auto/state/threads-${ds}.json`)}catch(e){}return [ds,pf,st]}));
     for(const [ds,pf,st] of got){const posts=(pf&&pf.posts)||[];if(!posts.length&&!st)continue;
