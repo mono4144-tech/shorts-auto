@@ -181,7 +181,7 @@ async function loadToday(){const ds=$('#dayPick').value||kstDate(),box=$('#slots
     if(!daily)box.insertAdjacentHTML('beforeend',`<div class="card notice">이 날 대본이 아직 shorts-maker로 넘어오지 않았어요. 매일 새벽 5시 반쯤 넘어와요.</div>`);
     if(st&&st.error)box.insertAdjacentHTML('beforeend',`<div class="card notice badn">${esc(st.error)}</div>`);
     renderCost(ds,st);
-    for(const sl of slots){const s=((st&&st.slots)||{})[sl.key]||{};const set=daily?(daily.sets||[]).find(x=>x.id===`${sl.account}-${ds.replace(/-/g,'')}-${sl.set}`):null;
+    for(const sl of slots){if(sl.start&&ds<sl.start)continue;const s=((st&&st.slots)||{})[sl.key]||{};const set=daily?(daily.sets||[]).find(x=>x.id===`${sl.account}-${ds.replace(/-/g,'')}-${sl.set}`):null;
       const d=document.createElement('div');d.className='card';
       const fb=s.fb||{},fbCap=fb.caption||(set&&set.fb&&set.fb.caption)||'',fbPin=fb.pin||(set&&set.fb&&set.fb.pin)||'';
       d.innerHTML=`<div class="slot"><div><img class="thumb" alt=""></div><div>
