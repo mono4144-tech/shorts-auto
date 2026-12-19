@@ -50,7 +50,7 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
 .weeks button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .copybox{margin-top:8px}.copybox textarea{min-height:70px}
 .strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.strip img{height:150px;aspect-ratio:4/5;object-fit:cover;border-radius:8px;background:#eee;cursor:pointer;flex:none}
-.strip img.st{aspect-ratio:9/16}.mhrow{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fcfbf9}
+.strip img.st{aspect-ratio:9/16}.reeltile{position:relative;display:inline-block;margin:6px 0;cursor:pointer}.reeltile img{height:220px;aspect-ratio:9/16;object-fit:cover;border-radius:8px;background:#eee;display:block}.reeltile span{position:absolute;left:6px;right:6px;bottom:8px;text-align:center;background:rgba(0,0,0,.72);color:#fff;border-radius:999px;padding:6px 0;font-size:13px;font-weight:700}.mhrow{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#fcfbf9}
 .mhrow .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.mhrow.plan{background:#fff;border-style:dashed}
 .usage table{width:100%;border-collapse:collapse;font-size:14px}.usage th,.usage td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}.usage th:first-child,.usage td:first-child{text-align:left}.usage th{color:var(--sub);font-weight:600;font-size:12px}.usage tfoot td{font-weight:800;border-bottom:0}
 .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 12px}.kpi div{background:#fcfbf9;border:1px solid var(--line);border-radius:12px;padding:10px}.kpi b{display:block;font-size:20px}
@@ -282,12 +282,17 @@ async function loadMh(){const cur=mondayOf(kstDate()),list=[addDays(cur,-7),cur,
           h=`<div class="hd"><b>${esc(MHSLOT[key]||key)}</b><span class="pill">예정</span><span class="sub">${esc(note||(ds>today?'그날 새벽에 내용이 만들어져요':'아직 안 만들어졌어요'))}</span></div>`;
           rows.push({time:sl.time,html:h,plan:true});continue}
         const imgs=s&&s.images?s.images.map(x=>x[0]).concat(s.story?[s.story]:[]):[];
-        rows.push({time:sl.time,html:h,imgs})}
+        const reel=s&&(s.reel||s.reel_preview);if(reel)h=h.replace('</div>',`<span class="pill ${s.reel?'ok':''}">${s.ig_format==='reel'?'인스타 릴스로 예약됨':s.reel?'인스타는 릴스':'릴스 미리보기 · 안 올라감'}</span></div>`);
+        rows.push({time:sl.time,html:h,imgs,reel,reelCover:s&&s.reel_cover})}
       rows.sort((a,b)=>a.time<b.time?-1:1);
       const first=(cc.manual||[]).map(m=>m.date).sort()[0]||cc.start;
       if(!rows.length)day.insertAdjacentHTML('beforeend',`<div class="sub">${first&&ds<first?'매화 계정 시작 전이에요':'올라가는 카드 없음'}</div>`);
       rows.forEach(r=>{const el=document.createElement('div');el.className='mhrow'+(r.plan?' plan':'');el.innerHTML=r.html;
         if(r.imgs&&r.imgs.length)el.insertBefore(strip(r.imgs,r.remote),el.querySelector('.copybox'));
+        if(r.reel){const v=document.createElement('div');v.className='reeltile';v.innerHTML='<img alt=""><span>▶ 릴스 보기 (7초)</span>';
+          if(r.reelCover)rawUrl(r.reelCover).then(u=>{if(u)v.querySelector('img').src=u});
+          v.onclick=async()=>{v.querySelector('span').textContent='불러오는 중…';const u=await rawUrl(r.reel);v.querySelector('span').textContent='▶ 릴스 보기 (7초)';if(u)zoomVid(u);else toast('릴스를 못 불러왔어요')};
+          el.insertBefore(v,el.querySelector('.copybox'))}
         const cb=el.querySelector('[data-copy]');if(cb)cb.onclick=()=>copy(el.querySelector('textarea').value,cb);day.appendChild(el)});
       out.appendChild(day)}
     box.replaceChildren(out)
