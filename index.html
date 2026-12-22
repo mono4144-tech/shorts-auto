@@ -38,6 +38,7 @@ textarea{min-height:90px;resize:vertical;font-size:14px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .cand{border:3px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;cursor:pointer;position:relative}
 .cand.on{border-color:var(--ok);box-shadow:0 0 0 3px var(--okbg)}
+.cand .nox{position:absolute;top:6px;right:6px;border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:3px 8px;font-size:12px;cursor:pointer}
 .cand img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#eee}
 .cand .cap{padding:6px 8px;font-size:12px;color:var(--sub);line-height:1.35}
 .cand .chk{position:absolute;top:8px;left:8px;background:var(--ok);color:#fff;font-weight:800;border-radius:99px;padding:2px 9px;font-size:13px}
@@ -305,6 +306,10 @@ async function loadMh(){const cur=mondayOf(kstDate()),list=[addDays(cur,-7),cur,
 const charOf=k=>String(k).split('-')[0];
 async function updPlan(fn,msg){let last;for(let t=0;t<4;t++){try{const [pl,s2]=await readJson(`plan/${WEEK}.json`);fn(pl);
   await writeJson(`plan/${WEEK}.json`,pl,s2,msg);return}catch(err){last=err;if(!/409|422|sha/i.test(err.message))throw err;await new Promise(r=>setTimeout(r,1500*(t+1)))}}throw last}
+/* 재활용 안 함: plan/excluded.json 의 names(파일 이름)에 넣으면 보관함·지난 후보·지난 사용 이미지 재활용에서 모두 빠진다 */
+const baseName=x=>String(x).split('/').pop();
+async function updExcl(fn,msg){let last;for(let t=0;t<4;t++){try{const [ex,s2]=await readJson('plan/excluded.json');const d=ex||{names:[]};d.names=d.names||[];fn(d);
+  await writeJson('plan/excluded.json',d,s2,msg);return d}catch(err){last=err;if(!/409|422|sha/i.test(err.message))throw err;await new Promise(r=>setTimeout(r,1500*(t+1)))}}throw last}
 let QUEUE=Promise.resolve();const enqueue=f=>(QUEUE=QUEUE.then(f,f));
 const showErr=m=>{$('#pickMsg').innerHTML=`<div class="notice badn">${esc(m)}</div>`};
 function paintCand(el){const {e,i}=el.__ctx,c=e.cands[i];el.classList.toggle('on',e.chosen===i);
@@ -343,14 +348,26 @@ async function loadPick(){renderWeeks();const box=$('#pickDays'),y=window.scroll
       $('#mkWeek').onclick=async e=>{e.target.disabled=true;await writeJson(`plan/requests/${Date.now()}.json`,{type:'week',monday:WEEK},null,'make week '+WEEK);e.target.textContent='만드는 중이에요. 5~10분 뒤 새로고침해 주세요.'};return}
     const out=document.createDocumentFragment(),today=kstDate();
     const hint=document.createElement('div');hint.className='sub';hint.style.margin='0 2px 8px';
-    hint.innerHTML='이미지를 한 번 누르면 선택, 다시 누르면 취소예요. 크게 보려면 두 번 누르세요. <b>이미지를 마우스로 끌어서 다른 이미지 위에 놓으면 두 장이 자리를 바꿔요</b> (같은 캐릭터끼리만, 파란 테두리가 뜨면 놓으면 돼요). ✓ 표시는 자리에 그대로 남아요.';out.appendChild(hint);
+    hint.innerHTML='이미지를 한 번 누르면 선택, 다시 누르면 취소예요. 크게 보려면 두 번 누르세요. <b>이미지를 마우스로 끌어서 다른 이미지 위에 놓으면 두 장이 자리를 바꿔요</b> (같은 캐릭터끼리만, 파란 테두리가 뜨면 놓으면 돼요). ✓ 표시는 자리에 그대로 남아요. 다시 쓰고 싶지 않은 이미지는 <b>🗑 재활용 안 함</b>을 누르세요.';out.appendChild(hint);
+    try{const [ex]=await readJson('plan/excluded.json');const n=((ex||{}).names||[]).length;
+      if(n){const u=document.createElement('div');u.className='sub';u.style.margin='0 2px 8px';u.innerHTML=`재활용에서 뺀 이미지 ${n}장 <button class="btn ghost small" id="unExcl">전부 되돌리기</button>`;out.appendChild(u);
+        u.querySelector('#unExcl').onclick=ev=>{if(!confirm('뺀 이미지 '+n+'장을 다시 재활용할 수 있게 할까요?'))return;ev.target.disabled=true;
+          enqueue(()=>updExcl(d=>{d.names=[]},'exclude reset').then(()=>{u.textContent='되돌렸어요. 다음 자동 실행부터 다시 쓸 수 있어요.'})).catch(err=>showErr('되돌리지 못했어요. ('+err.message.slice(0,100)+')'))}}}catch(_){}
     for(const ds of Object.keys(plan.days).sort()){if(ds<today)continue;const day=document.createElement('div');day.className='card day';day.innerHTML=`<b>${fmtDay(ds)}${ds===today?' · 오늘':''}</b>`;
       for(const key of Object.keys(plan.days[ds]).sort()){const e=plan.days[ds][key];const r=document.createElement('div');r.className='slotrow';r.__e=e;
         r.innerHTML=`<div class="hd"><b>${esc(NAMES[key]||key)}</b><span class="sub">${esc(e.time||'')}</span><span data-pill></span><span style="margin-left:auto"></span><button class="btn ghost small" data-regen>다시 만들기</button></div><div class="pair"></div>`;
         const pair=r.querySelector('.pair');
         e.cands.forEach((c,i)=>{const el=document.createElement('div');el.className='cand';el.__ctx={ds,key,e,i};
-          el.innerHTML='<span class="chk">✓ 이걸로</span><img alt="" draggable="false"><div class="cap"></div>';
-          el.addEventListener('pointerdown',ev=>{if(ev.pointerType!=='mouse'||ev.button!==0)return;ev.preventDefault();DR={src:el,x:ev.clientX,y:ev.clientY,on:false}});
+          el.innerHTML='<span class="chk">✓ 이걸로</span><button class="nox" title="이 이미지는 다시 재활용하지 않아요">🗑 재활용 안 함</button><img alt="" draggable="false"><div class="cap"></div>';
+          el.querySelector('.nox').onclick=ev=>{ev.stopPropagation();const c=e.cands[i];if(!c)return;
+            if(!confirm('이 이미지를 이 칸에서 빼고, 앞으로 재활용하지 않을까요?\n빈 자리는 몇 분 뒤 다른 재활용 이미지로 채워져요.'))return;
+            ev.target.disabled=true;ev.target.textContent='빼는 중…';
+            enqueue(async()=>{await updExcl(d=>{const n=baseName(c.img);if(!d.names.includes(n))d.names.push(n)},'exclude '+baseName(c.img));
+              await updPlan(pl=>{const x=pl.days[ds][key];const j=x.cands.findIndex(z=>z.img===c.img);if(j<0)return;x.cands.splice(j,1);
+                if(x.chosen===j)x.chosen=null;else if(typeof x.chosen==='number'&&x.chosen>j)x.chosen--},`exclude ${ds} ${key}`);
+              await writeJson(`plan/requests/${Date.now()}.json`,{type:'fill'},null,'fill after exclude');
+              await loadPick();$('#pickMsg').innerHTML='<div class="notice">뺐어요. 빈 자리는 2~3분 뒤 다른 재활용 이미지로 채워져요. 새로고침해서 확인하세요.</div>'}).catch(err=>{ev.target.disabled=false;ev.target.textContent='🗑 재활용 안 함';showErr('빼지 못했어요. 잠시 뒤 다시 해 주세요. ('+err.message.slice(0,100)+')')})};
+          el.addEventListener('pointerdown',ev=>{if(ev.pointerType!=='mouse'||ev.button!==0||ev.target.closest('.nox'))return;ev.preventDefault();DR={src:el,x:ev.clientX,y:ev.clientY,on:false}});
           el.querySelector('img').ondblclick=ev=>{ev.stopPropagation();const s=el.querySelector('img').src;if(s)zoomImg(s)};
           el.onclick=()=>{if(JUSTDRAGGED)return;const prev=e.chosen,nv=e.chosen===i?null:i;e.chosen=nv;paintSlot(r);
             enqueue(()=>updPlan(pl=>{pl.days[ds][key].chosen=nv},`pick ${ds} ${key}`).catch(err=>{e.chosen=prev;paintSlot(r);showErr('저장 못 했어요. 잠시 뒤 다시 눌러 주세요. ('+err.message.slice(0,100)+')')}))};
