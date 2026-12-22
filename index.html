@@ -398,7 +398,9 @@ async function loadBal(){try{const [b]=await readJson('status/balance.json');if(
   el.innerHTML=`Kling 남은 유닛 <b>${u.toLocaleString()}</b> · 40초 영상 약 ${Math.floor(u/33)}개${u<100?' <span style="color:var(--bad);font-weight:700">· 곧 떨어져요. 충전해 주세요</span>':''}`}catch(e){}}
 
 /* ── Threads ── */
-const THSLOT={noon:'☀️ 11:00',night:'🌙 20:00'},THNAME={noon:'낮 11시 곳간 마당',night:'밤 8시 곳간 일기'};
+// 12/21 제이: 오전 08:15·퇴근 17:15 (12/22부터). 이미 예약된 글은 실제 예약 시각을 보여 준다.
+const THSLOT={noon:'☀️ 08:15',night:'🌙 17:15'},THNAME={noon:'오전 8:15 곳간 마당',night:'퇴근 5:15 곳간 일기'};
+const thTime=(slot,s)=>{const m=s&&(s.scheduled_at||'').match(/T(\d\d:\d\d)/);return m?`${slot==='noon'?'☀️':'🌙'} ${m[1]}`:THSLOT[slot]};
 const MK=[['views','조회'],['likes','좋아요'],['replies','댓글'],['reposts','리포스트']];
 const n0=v=>v==null?'–':(Math.round(v*10)/10).toLocaleString();
 function thPill(s,ds,tc){if(!s)return ds<kstDate()?'<span class="pill">기록 없음</span>':'<span class="pill wait">대기 · 그날 아침 검사·예약</span>';
@@ -429,7 +431,7 @@ function thPerf(perf){const el=$('#thPerf');
    ${rep.map(r=>`<div class="met">${esc(r.text)}</div>`).join('')||'<div class="sub">24시간 지난 글이 아직 없어요</div>'}
    <p class="sub" style="margin:12px 0 4px">주간 보고 (월~일)</p>
    ${wkl.map(w=>{const s=w.slot||{},F=w.followers||{};return `<div class="met"><b>${fmtDay(w.week)}~${fmtDay(w.end)}</b> 글 ${w.posts}개 ·
-     ☀️낮 좋아요 ${n0((s.noon||{}).likes)}·댓글 ${n0((s.noon||{}).replies)} · 🌙밤 좋아요 ${n0((s.night||{}).likes)}·댓글 ${n0((s.night||{}).replies)} ·
+     ☀️오전 좋아요 ${n0((s.noon||{}).likes)}·댓글 ${n0((s.noon||{}).replies)} · 🌙퇴근 좋아요 ${n0((s.night||{}).likes)}·댓글 ${n0((s.night||{}).replies)} ·
      팔로워 ${F.delta==null?'-':(F.delta>0?'+':'')+F.delta} · 프로필 링크 방문 ${w.link_visits==null?'아직 못 셈':n0(w.link_visits)}</div>`}).join('')||'<div class="sub">아직 없어요</div>'}`}
 async function loadTh(){const box=$('#thDays');box.innerHTML='<div class="sub">불러오는 중…</div>';
   try{[CFG,CFGSHA]=await readJson('auto/config.json');const tc=(CFG.threads||{}).palja;
@@ -450,7 +452,7 @@ async function loadTh(){const box=$('#thDays');box.innerHTML='<div class="sub">�
         const text=(s&&s.text)||(po&&po.text)||'',title=(po&&po.title)||(s&&s.title)||'',fmt=(s&&s.format)||(po&&po.format)||'',r=byKey[ds+'|'+slot];
         const chk=s&&s.checks?`<div class="chk">${s.checks.map(([n,ok,why])=>ok?`<span class="y">✓ ${esc(n)}</span>`:`<span class="n">✗ ${esc(why||n)}</span>`).join('')}</div>`:'';
         const row=document.createElement('div');row.className='mhrow'+(s?'':' plan');
-        row.innerHTML=`<div class="hd">${thPill(s,ds,tc)}<b>${THSLOT[slot]} ${esc(title)}</b><span class="sub">· ${esc(fmt)} · ${text.length}자</span>${r&&r.url?`<a class="sub" href="${esc(r.url)}" target="_blank">Threads에서 보기 ↗</a>`:''}</div>${chk}
+        row.innerHTML=`<div class="hd">${thPill(s,ds,tc)}<b>${thTime(slot,s)} ${esc(title)}</b><span class="sub">· ${esc(fmt)} · ${text.length}자</span>${r&&r.url?`<a class="sub" href="${esc(r.url)}" target="_blank">Threads에서 보기 ↗</a>`:''}</div>${chk}
           ${(()=>{const so=(s&&s.source)||(po&&po.source);return so?`<div class="sub">따라 한 글: <a href="${esc(so.url)}" target="_blank">@${esc(so.account||'')} ↗</a> · 좋아요 ${n0(so.likes)} · 댓글 ${n0(so.replies)}${so.why?` · ${esc(so.why)}`:''}</div>`:''})()}
           ${s&&s.fill?`<div class="sub">${esc(s.fill)}</div>`:''}${s&&s.error?`<div class="notice badn" style="margin-top:4px">${esc(s.error)}</div>`:''}
           <div class="txt">${esc(text)}</div>${thMet(r)}`;
